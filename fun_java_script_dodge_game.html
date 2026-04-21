@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dodge Game</title>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js"></script>
+
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; }
+body.dark { background:#111; color:white; }
+body.light { background:#eee; color:black; }
+body.neon { background:black; color:cyan; }
+
+#player { width:50px; height:50px; position:absolute; bottom:20px; left:50%; transform:translateX(-50%);} 
+.dark #player { background:lime; }
+.light #player { background:blue; }
+.neon #player { background:cyan; box-shadow:0 0 15px cyan; }
+
+.enemy { width:40px; height:40px; position:absolute; top:0; }
+.dark .enemy { background:red; }
+.light .enemy { background:black; }
+.neon .enemy { background:magenta; box-shadow:0 0 15px magenta; }
+
+#score,#highscore { position:fixed; left:10px; }
+#score { top:10px; }
+#highscore { top:35px; }
+
+#leaderboard {
+  position: fixed;
+  right: 10px;
+  top: 50px;
+  background: rgba(0,0,0,0.5);
+  padding: 10px;
+  border-radius: 10px;
+  max-width: 200px;
+}
+
+#themeSelect { position:fixed; top:10px; right:10px; }
+</style>
+</head>
+<body class="dark">
+
+<select id="themeSelect">
+<option value="dark">Dark</option>
+<option value="light">Light</option>
+<option value="neon">Neon</option>
+</select>
+
+<div id="score">Score: 0</div>
+<div id="highscore">High Score: 0</div>
+<div id="leaderboard"><b>Leaderboard</b><div id="scores"></div></div>
+<div id="player"></div>
+
+<script>
+// 🔥 IMPORTANT: Replace with YOUR Firebase config
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+};
+
+const app = firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let player = document.getElementById('player');
+let scoreEl = document.getElementById('score');
+let highscoreEl = document.getElementById('highscore');
+let leaderboardDiv = document.getElementById('scores');
+let themeSelect = document.getElementById('themeSelect');
+
+let score = 0;
+let gameOver = false;
+
+let username = prompt("Enter your username:") || "Player";
+
+let highscore = localStorage.getItem('dodgeHighScore') || 0;
+highscoreEl.textContent = 'High Score: ' + highscore;
+
+let savedTheme = localStorage.getItem('theme') || 'dark';
+document.body.className = savedTheme;
+themeSelect.value = savedTheme;
+
+themeSelect.addEventListener('change', () => {
+  document.body.className = themeSelect.value;
+  localStorage.setItem('theme', themeSelect.value);
+});
+
+window.addEventListener('keydown', (e) => {
+  let left = player.offsetLeft;
+  if (e.key === 'ArrowLeft' && left > 0) player.style.left = left - 20 + 'px';
+  if (e.key === 'ArrowRight' && left < window.innerWidth - 50) player.style.left = left + 20 + 'px';
+});
+
+function spawnEnemy() {
+  if (gameOver) return;
+
+  let enemy = document.createElement('div');
+  enemy.classList.add('enemy');
+  enemy.style.left = Math.random() * (window.innerWidth - 40) + 'px';
+  document.body.appendChild(enemy);
+
+  let fall = setInterval(() => {
+    if (gameOver) { clearInterval(fall); enemy.remove(); return; }
+
+    let enemyTop = enemy.offsetTop;
+    enemy.style.top = enemyTop + 5 + 'px';
+
+    let pRect = player.getBoundingClientRect();
+    let eRect = enemy.getBoundingClientRect();
+
+    if (eRect.bottom > pRect.top && eRect.top < pRect.bottom && eRect.left < pRect.right && eRect.right > pRect.left) {
+      gameOver = true;
+
+      if (score > highscore) {
+        localStorage.setItem('dodgeHighScore', score);
+      }
+
+      // Save to leaderboard
+      db.collection("scores").add({
+        name: username,
+        score: score,
+        time: Date.now()
+      });
+
+      alert('Game Over! Score: ' + score);
+      location.reload();
+    }
+
+    if (enemyTop > window.innerHeight) {
+      clearInterval(fall);
+      enemy.remove();
+      score++;
+      scoreEl.textContent = 'Score: ' + score;
+    }
+  }, 20);
+}
+
+setInterval(spawnEnemy, 800);
+
+// Load leaderboard
+function loadLeaderboard() {
+  db.collection("scores")
+    .orderBy("score", "desc")
+    .limit(5)
+    .get()
+    .then(snapshot => {
+      leaderboardDiv.innerHTML = '';
+      snapshot.forEach(doc => {
+        let data = doc.data();
+        leaderboardDiv.innerHTML += `<div>${data.name}: ${data.score}</div>`;
+      });
+    });
+}
+
+loadLeaderboard();
+setInterval(loadLeaderboard, 5000);
+</script>
+</body>
+</html>
